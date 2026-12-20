@@ -40,7 +40,9 @@ C [implementation](https://github.com/google/hctr2).
 | Skylake | x86   | 3.9 GHz   | 1.2             | simd |
 
 See also
-[github.com/ericlagergren/hctr2](https://github.com/ericlagergren/hctr2).
+[github.com/ericlagergren/hctr2](https://github.com/ericlagergren/hctr2)
+and
+[github.com/jedisct1/zig-hctr2](https://github.com/jedisct1/zig-hctr2).
 
 ## Security
 

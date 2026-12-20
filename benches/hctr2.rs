@@ -1,7 +1,8 @@
 use aes::{Aes128, Aes256};
 use byteorder::{ByteOrder, LittleEndian};
 use cipher::{generic_array::GenericArray, KeyInit};
-use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use core::hint::black_box;
+use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use hctr2::{Cipher, BLOCK_SIZE};
 
 fn bench_hctr2<C>(c: &mut Criterion, name: &str)
