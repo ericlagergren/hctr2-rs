@@ -81,3 +81,24 @@ macro_rules! hctr2_test {
 hctr2_test!(test_hctr2_aes256, Aes256, "HCTR2_AES256.json");
 hctr2_test!(test_hctr2_aes192, Aes192, "HCTR2_AES192.json");
 hctr2_test!(test_hctr2_aes128, Aes128, "HCTR2_AES128.json");
+
+#[test]
+fn test_hctr2_reused_cipher_varying_tweak_lengths() {
+    let key = GenericArray::from([0x42u8; 16]);
+    let mut reused = Cipher::<Aes128>::new(&key);
+    let plaintext = [0x11u8; 64];
+
+    for tweak in [&[][..], &[1u8; 8][..], &[2u8; 16][..], &[3u8; 25][..]] {
+        let mut fresh = Cipher::<Aes128>::new(&key);
+
+        let mut ct_reused = vec![0u8; plaintext.len()];
+        let mut ct_fresh = vec![0u8; plaintext.len()];
+        reused.encrypt(&mut ct_reused, &plaintext, tweak);
+        fresh.encrypt(&mut ct_fresh, &plaintext, tweak);
+        assert_eq!(ct_reused, ct_fresh);
+
+        let mut pt = vec![0u8; plaintext.len()];
+        reused.decrypt(&mut pt, &ct_reused, tweak);
+        assert_eq!(pt, plaintext);
+    }
+}

@@ -314,7 +314,7 @@ where
         let poly = Polyval::new(&self.h);
 
         LittleEndian::write_u64(&mut block, l);
-        self.state1.clone_from(&poly);
+        self.state0.clone_from(&poly);
         self.state0.update(&[block]);
 
         LittleEndian::write_u64(&mut block, l + 1);
