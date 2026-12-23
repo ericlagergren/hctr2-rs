@@ -1,0 +1,39 @@
+name: Compare HCTR3
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "benchmarks/hctr3/**"
+      - ".github/workflows/hctr3-bench.yml"
+      - "hctr3/src/**"
+      - "hctr3/Cargo.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record CPU and check historical revisions
+        run: |
+          lscpu
+          for rev in 1fedeed33cdb3fd3ad9ab1367d874dbc54411cfb 0b85ea5e01453d5ef1d942349859dd321c1f4ec7; do
+            git cat-file -e "$rev^{commit}" || git fetch origin "$rev"
+          done
+      - name: Default backends
+        run: bash benchmarks/hctr3/run.sh
+      - name: Enable ARM AES detection for the original implementations
+        if: runner.arch == 'ARM64'
+        env:
+          RUSTFLAGS: --cfg aes_armv8
+        run: bash benchmarks/hctr3/run.sh
