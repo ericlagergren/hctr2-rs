@@ -36,4 +36,4 @@ bits into the low end of the last byte. Unused high bits must be zero.
 Run `cargo test -p hctr4` for the paper's 257-bit example and additional
 known-answer and rejection tests. To exercise the software implementations
 of both AES and POLYVAL run
-`RUSTFLAGS="--cfg aes_force_soft" cargo test -p hctr4 --features soft`.
+`RUSTFLAGS='--cfg aes_backend="soft"' cargo test -p hctr4 --features soft`.

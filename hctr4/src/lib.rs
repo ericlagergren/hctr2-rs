@@ -31,7 +31,7 @@
 //! # Features
 //!
 //! - `soft` selects software POLYVAL. To force software AES as well,
-//!   set `RUSTFLAGS="--cfg aes_force_soft"`.
+//!   set `RUSTFLAGS='--cfg aes_backend="soft"'`.
 //! - `zeroize` clears the AES and POLYVAL keys on drop.
 //! - `std` enables standard library support in dependencies.
 //!
