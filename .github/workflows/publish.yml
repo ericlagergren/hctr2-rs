@@ -1,0 +1,87 @@
+name: Publish to crates.io
+run-name: Publish ${{ inputs.package }} ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Workspace package
+        type: choice
+        required: true
+        options:
+          - hctr4
+          - hctr2
+      version:
+        description: Exact version from Cargo.toml (without v)
+        type: string
+        required: true
+      initial:
+        description: First upload of hctr4 0.1.0 only (requires HCTR4_INITIAL_TOKEN)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates-io-${{ inputs.package }}
+  cancel-in-progress: false
+
+env:
+  PACKAGE: ${{ inputs.package }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ericlagergren/hctr2-rs'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check package and exact version
+        env:
+          INITIAL: ${{ inputs.initial }}
+        run: |
+          case "$PACKAGE" in
+            hctr2|hctr4) ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$INITIAL" == true && "$PACKAGE@$VERSION" != hctr4@0.1.0 ]]; then
+            echo "Initial upload is restricted to hctr4 0.1.0" >&2
+            exit 1
+          fi
+          cargo metadata --no-deps --format-version 1 |
+            jq -e --arg name "$PACKAGE" --arg version "$VERSION" \
+              '.packages | any(.name == $name and .version == $version)'
+      - run: cargo test -p "$PACKAGE"
+      - run: cargo test -p "$PACKAGE" --all-features
+      - run: cargo publish --registry crates-io -p "$PACKAGE" --dry-run
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        if: ${{ !inputs.initial }}
+        id: auth
+      # Verification ran on the same commit without publishing credentials.
+      - name: Publish with a short-lived token
+        if: ${{ !inputs.initial }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --registry crates-io -p "$PACKAGE" --no-verify
+      - name: Bootstrap hctr4
+        if: inputs.initial && inputs.package == 'hctr4' && inputs.version == '0.1.0'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.HCTR4_INITIAL_TOKEN }}
+        run: |
+          test -n "$CARGO_REGISTRY_TOKEN"
+          cargo publish --registry crates-io -p hctr4@0.1.0 --no-verify
