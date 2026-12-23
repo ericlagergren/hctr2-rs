@@ -1,6 +1,6 @@
 [workspace]
-members = ["hctr4"]
-default-members = [".", "hctr4"]
+members = ["hctr3", "hctr4"]
+default-members = [".", "hctr3", "hctr4"]
 resolver = "2"
 
 [workspace.package]
