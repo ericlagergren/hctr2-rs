@@ -6,17 +6,17 @@ Length-preserving encryption algorithm https://eprint.iacr.org/2021/1441.pdf
 
 ## Installation
 
-```bash
+```toml
 [dependencies]
-hctr2 = "0.2"
+hctr2 = "0.3"
 ```
 
 ## Performance
 
 The performance of HCTR2 is primarily determined by the XCTR and
-POLYVAL implementations. This module provides ARMv8 and x86-64 
-assembly XCTR implementations and uses a hardware-accelerated
-POLYVAL implementation (see [polyval](https://docs.rs/polyval)).
+POLYVAL implementations. This crate provides ARMv8 and x86/x86-64
+SIMD XCTR implementations and uses a hardware-accelerated
+POLYVAL implementation (see [polyhash](https://docs.rs/polyhash)).
 
 ### Results
 

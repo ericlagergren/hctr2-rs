@@ -1,0 +1,67 @@
+name: Test
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+env:
+  CARGO_INCREMENTAL: 0
+  RUSTFLAGS: "-Dwarnings"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - armv7a-none-eabi
+          - thumbv7em-none-eabi
+          - wasm32-unknown-unknown
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --no-default-features --release --target ${{ matrix.target }}
+      - run: cargo build --release --target ${{ matrix.target }}
+
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          # 32-bit Linux
+          - os: ubuntu-latest
+            target: i686-unknown-linux-gnu
+            deps: sudo apt-get update && sudo apt-get install -y gcc-multilib
+
+          # 64-bit Linux (x86_64)
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+
+          # 64-bit Linux (aarch64)
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --tests --all-features --target ${{ matrix.target }}
+      - name: Install deps
+        if: matrix.deps
+        run: ${{ matrix.deps }}
+      - name: Unit tests
+        run: |
+          cargo test --target ${{ matrix.target }} --no-default-features
+          cargo test --target ${{ matrix.target }}
+          cargo test --target ${{ matrix.target }} --features soft
+          cargo test --target ${{ matrix.target }} --features zeroize
+          cargo test --target ${{ matrix.target }} --all-features
+

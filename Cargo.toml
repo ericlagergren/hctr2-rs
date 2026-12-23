@@ -1,6 +1,6 @@
 [package]
 name = "hctr2"
-version = "0.2.1"
+version = "0.3.0"
 description = """
 An implementation of the length-preserving encryption HCTR2 algorithm.
 """
@@ -11,27 +11,102 @@ license = "BSD-3-Clause"
 readme = "README.md"
 documentation = "https://docs.rs/hctr2"
 repository = "https://github.com/ericlagergren/hctr2-rs"
-keywords = [ "hctr2" ]
-categories = [ "cryptography", "no-std" ]
+keywords = ["hctr2"]
+categories = ["cryptography", "no-std", "no-std::no-alloc"]
+
+[lints.rust]
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unsafe_op_in_unsafe_fn = "warn"
+unused_lifetimes = "warn"
+unused_qualifications = "warn"
+
+[lints.clippy]
+alloc_instead_of_core = "warn"
+arithmetic_side_effects = "warn"
+cast_lossless = "warn"
+cast_possible_wrap = "warn"
+cast_precision_loss = "warn"
+cast_sign_loss = "warn"
+expect_used = "warn"
+implicit_saturating_sub = "warn"
+indexing_slicing = "warn"
+missing_panics_doc = "warn"
+panic = "warn"
+ptr_as_ptr = "warn"
+string_slice = "warn"
+transmute_ptr_to_ptr = "warn"
+undocumented_unsafe_blocks = "warn"
+unwrap_used = "warn"
+wildcard_imports = "warn"
+
+[features]
+default = [
+	"aes",
+]
+
+# Enable optimized `aes` implementations.
+aes = [
+	"dep:aes",
+
+	"polyval",
+]
+
+# Enable dangerous cryptographic primitives.
+hazmat = []
+
+# Enable the POLYVAL polynomial in GF(2¹²⁸).
+polyval = ["dep:polyhash"]
+
+# Force the software implementations.
+# Note: on x86/x86_64/aarch64, forcing software AES rounds in the
+# `aes` crate also requires `RUSTFLAGS="--cfg aes_force_soft"`.
+soft = [
+	"polyhash?/soft",
+]
+
+std = [
+	"polyhash?/std",
+	"zeroize?/std",
+]
+
+# Enable zeroize support.
+zeroize = [
+	"dep:zeroize",
+
+	"aes?/zeroize",
+	"polyhash?/zeroize",
+]
 
 [dependencies]
-byteorder = { version = "1.4", default-features = false }
-cipher = "0.4"
-generic-array = "0.14"
-polyval = { version = "0.6", default-features = false }
-zeroize = { version = "1.5", optional = true, default-features = false }
+aes = { version = "0.8", default-features = false, features = ["hazmat"], optional = true }
+cfg-if = { version = "1", default-features = false }
+generic-array = { version = "1", default-features = false }
+polyhash = { version = "0.4.1", default-features = false, features = ["experimental"], optional = true }
+typenum = { version = "1" }
+zeroize = { version = "1.8.1", default-features = false, optional = true }
+
+[target.'cfg(any(target_arch = "aarch64", target_arch = "x86", target_arch = "x86_64"))'.dependencies]
+cpufeatures = { version = "0.3", default-features = false }
 
 [dev-dependencies]
-aes = "0.8"
-hex = "0.4"
-serde_json = "1.0"
-serde = { version = "1.0", features = ["derive"] }
-criterion = "0.5"
+hctr2 = { path = ".", features = ["std"] }
+
+criterion = { version = "0.5" }
+hex = { version = "0.4", features = ["serde"] }
+pprof = { version = "0.12", features = ["criterion", "flamegraph", "protobuf-codec"] }
+serde = { version = "1", default-features = false, features = ["derive"] }
+serde_json = { version = "1" }
 
 [[bench]]
-name = "hctr2"
+name = "lib"
 harness = false
 
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
+
+[package.metadata.cargo-all-features]
+always_include_features = []
+
+denylist = []
