@@ -3,7 +3,7 @@
 # workspace keeps the historical dependency out of both published crates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base=$(git rev-parse --verify "${1:-d1b9a7fb6eb1057718faa73de8f41b3ca31a5b86}^{commit}")
+base=$(git rev-parse --verify "${1:-7ea4b688a6d85c4b87ea292601a3ea9192fd8013}^{commit}")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git archive "$base" Cargo.toml src hctr4 benches | tar -x -C "$work"

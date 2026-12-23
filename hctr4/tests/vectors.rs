@@ -187,3 +187,39 @@ fn sector_boundaries() -> Result<(), Error> {
     }
     Ok(())
 }
+
+#[test]
+fn short_hash_boundaries() -> Result<(), Error> {
+    // First ciphertext blocks from the independent model. Check both the
+    // full-tweak fast path and the zero padding of a partial seventh block.
+    let cipher = Hctr4Aes128::new(&sequence());
+    for (size, tweak_len, first) in [
+        (64, 16, hex!("ec973e5ea15353eafb76154dcb46f13d")),
+        (80, 16, hex!("252c18f608f5f5135d877c22d2170059")),
+        (96, 16, hex!("d892d2197cc906c7d53da3936ce542c4")),
+        (112, 16, hex!("12c2bfbf31805d092c3f84441fc8d747")),
+        (113, 16, hex!("4e19dd4dd36bf1d81933512d71e67593")),
+        (127, 16, hex!("ddae6c65e4baa30edbb074a7dede6309")),
+        (241, 0, hex!("123685b72de686b7704c42699aadb1df")),
+        (255, 17, hex!("98515335b1fb44dfcc9116f301217281")),
+        (383, 16, hex!("d3fe8ebb69a2384fc51a579dba5d0b1f")),
+    ] {
+        let tweak = vec![0x66; tweak_len];
+        let mut data = vec![0x53; size];
+        cipher.seal_in_place(&mut data, &tweak)?;
+        assert_eq!(data.first_chunk(), Some(&first));
+        cipher.open_in_place(&mut data, &tweak)?;
+        assert_eq!(data, vec![0x53; size]);
+    }
+    // Packed lengths still use the actual number of bits in the trailer.
+    let mut tweak = [0x66; 16];
+    tweak[15] = 1;
+    let mut data = [0x53; 64];
+    data[63] = 1;
+    let plain = data;
+    cipher.seal_bits_in_place(&mut data, 505, &tweak, 121)?;
+    assert_eq!(data, hex!("ac7eb273f51da4072e06f284630b0a167ab6b9d88ed31dfe8927cde225dbf21be91d84da95fe18cc8ef63d3cd26dace4fc284f781b7ce2d9dc7fa1903373cb01"));
+    cipher.open_bits_in_place(&mut data, 505, &tweak, 121)?;
+    assert_eq!(data, plain);
+    Ok(())
+}

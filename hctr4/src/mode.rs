@@ -11,6 +11,24 @@ use zeroize::Zeroize;
 
 use crate::{bits, Error};
 
+// Match the instruction sets used by polyhash's parallel backends.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+cpufeatures::new!(parallel_hash, "pclmulqdq", "ssse3");
+#[cfg(target_arch = "aarch64")]
+cpufeatures::new!(parallel_hash, "aes");
+
+#[inline]
+fn parallel_hash_available() -> bool {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"))]
+    {
+        !cfg!(feature = "soft") && parallel_hash::get()
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64")))]
+    {
+        false
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Hctr4<C> {
     cipher: C,
@@ -65,6 +83,21 @@ fn finish(hash: &mut Polyval, rest: &[u8], trailer: u128) -> u128 {
             }
             #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
             let mut batch = [*a, *b, *c, *d, *e, *f, *g, trailer.to_le_bytes()];
+            hash.update_blocks(&batch);
+            #[cfg(feature = "zeroize")]
+            batch.zeroize();
+        }
+        // A partial seventh block has the same layout after zero padding.
+        ([head @ .., a, b, c, d, e, f], tail) if head.len() % 8 == 0 && !tail.is_empty() => {
+            if !head.is_empty() {
+                hash.update_blocks(head);
+            }
+            let mut batch = [*a, *b, *c, *d, *e, *f, [0; 16], trailer.to_le_bytes()];
+            #[allow(
+                clippy::indexing_slicing,
+                reason = "as_chunks leaves fewer than 16 bytes."
+            )]
+            batch[6][..tail.len()].copy_from_slice(tail);
             hash.update_blocks(&batch);
             #[cfg(feature = "zeroize")]
             batch.zeroize();
@@ -125,13 +158,61 @@ impl<C: BlockCipherEncrypt<BlockSize = U16>> Hctr4<C> {
         let (first, rest) = data
             .split_first_chunk_mut::<16>()
             .ok_or(Error::InvalidLength)?;
+        // One full tweak block plus 3..=6 full data blocks and the
+        // trailer fit into a single parallel POLYVAL reduction per side.
+        // Avoid extra multiplications on the portable backend.
+        if matches!(rest.len(), 48 | 64 | 80 | 96) && parallel_hash_available() {
+            if let ([t], []) = tweak.as_chunks::<16>() {
+                return self.rounds(first, rest, trailer, mask, |data, len| {
+                    self.short_hash(*t, data, len)
+                });
+            }
+        }
         let mut hash = self.hash.clone();
         hash.update_padded(tweak);
         let prefix = hash.export();
+        self.rounds(first, rest, trailer, mask, |data, len| {
+            hash.reset(&prefix);
+            finish(&mut hash, data, len)
+        })
+    }
 
+    #[inline]
+    fn short_hash(&self, t: [u8; 16], data: &[u8], len: u128) -> u128 {
+        let mut hash = self.hash.clone();
+        // The accumulator starts at zero, so leading zero blocks have
+        // no effect. The trailer still encodes the original bit lengths.
+        let z = [0; 16];
+        let l = len.to_le_bytes();
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
+        let mut batch = match data.as_chunks::<16>() {
+            ([a, b, c], []) => [z, z, z, t, *a, *b, *c, l],
+            ([a, b, c, d], []) => [z, z, t, *a, *b, *c, *d, l],
+            ([a, b, c, d, e], []) => [z, t, *a, *b, *c, *d, *e, l],
+            ([a, b, c, d, e, f], []) => [t, *a, *b, *c, *d, *e, *f, l],
+            _ => {
+                hash.update_block(&t);
+                return finish(&mut hash, data, len);
+            }
+        };
+        hash.update_blocks(&batch);
+        #[cfg(feature = "zeroize")]
+        batch.zeroize();
+        u128::from_le_bytes(hash.current_tag().into())
+    }
+
+    #[inline(always)]
+    fn rounds(
+        &self,
+        first: &mut [u8; 16],
+        rest: &mut [u8],
+        trailer: u128,
+        mask: u8,
+        mut tag: impl FnMut(&[u8], u128) -> u128,
+    ) -> Result<(), Error> {
         // Table 1. For encryption (x, y) = (A, B). For decryption the
         // same two forward calls run with (x, y) = (B, A).
-        let x = u128::from_le_bytes(*first) ^ finish(&mut hash, rest, trailer);
+        let x = u128::from_le_bytes(*first) ^ tag(rest, trailer);
         let (second, suffix) = rest
             .split_first_chunk_mut::<16>()
             .ok_or(Error::InvalidLength)?;
@@ -146,8 +227,7 @@ impl<C: BlockCipherEncrypt<BlockSize = U16>> Hctr4<C> {
         if let Some(last) = suffix.last_mut() {
             *last &= mask;
         }
-        hash.reset(&prefix);
-        *first = (y ^ finish(&mut hash, rest, trailer ^ GAMMA)).to_le_bytes();
+        *first = (y ^ tag(rest, trailer ^ GAMMA)).to_le_bytes();
         Ok(())
     }
 }
