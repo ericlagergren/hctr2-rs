@@ -31,7 +31,7 @@
 //! # Features
 //!
 //! - `soft` selects software POLYVAL. To force software AES as well,
-//!   set `RUSTFLAGS='--cfg aes_backend="soft"'`.
+//!   set `RUSTFLAGS='--cfg aes_force_soft --cfg aes_backend="soft"'`.
 //! - `zeroize` clears the AES and POLYVAL keys on drop.
 //! - `std` enables standard library support in dependencies.
 //!
@@ -43,6 +43,10 @@
 use core::fmt;
 
 use aes::cipher::KeyInit;
+#[cfg(not(target_arch = "x86_64"))]
+use aes::Aes192Enc;
+#[cfg(target_arch = "x86_64")]
+use mode::Aes192Enc;
 
 mod mode;
 
@@ -145,5 +149,5 @@ macro_rules! impl_hctr4 {
 }
 
 impl_hctr4!(Hctr4Aes128, aes::Aes128Enc, 16, "HCTR4 with AES-128.");
-impl_hctr4!(Hctr4Aes192, aes::Aes192Enc, 24, "HCTR4 with AES-192.");
+impl_hctr4!(Hctr4Aes192, Aes192Enc, 24, "HCTR4 with AES-192.");
 impl_hctr4!(Hctr4Aes256, aes::Aes256Enc, 32, "HCTR4 with AES-256.");

@@ -27,11 +27,6 @@ jobs:
         run: lscpu
       - name: Default backends
         run: bash benchmarks/compare.sh
-      - name: Enable ARM AES in the original HCTR4
-        if: runner.arch == 'ARM64'
-        env:
-          RUSTFLAGS: --cfg aes_armv8
-        run: bash benchmarks/compare.sh
       - name: Resolve latest dependencies on stable Rust
         env:
           CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: allow

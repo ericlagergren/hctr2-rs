@@ -1,15 +1,11 @@
 # Comparing HCTR2 and HCTR4
 
-From a Git checkout containing the merge of PR #8, run
+From a Git checkout containing the merge of PR #9, run
 `bash benchmarks/compare.sh [baseline-commit]`. The script builds a temporary
 release-mode consumer linking current HCTR2 and HCTR4 alongside the historical
 HCTR4 package (renamed `original`). It uses the workspace's Rust 1.88
 dependency resolution. The optional argument must name a trusted revision
 with the same workspace structure and public API.
-
-On ARM64 also run `RUSTFLAGS="--cfg aes_armv8" bash benchmarks/compare.sh`
-to enable runtime AES detection for the original HCTR4. This flag only
-affects the older AES dependency.
 
 To also measure the dependency versions selected by a consumer on current
 stable Rust, run
@@ -17,6 +13,8 @@ stable Rust, run
 The build log records which AES version Cargo selected.
 Use a quiet machine for comparisons.
 
+Each KEY_BYTES row reports AES key bits and the size in bytes of the
+baseline and current HCTR4 objects, including their POLYVAL state.
 Each BENCH row reports AES key bits, operation, bytes, implementation,
 median nanoseconds per operation and 18 raw samples in collection order.
 Divide bytes by median nanoseconds to get decimal GB/s. For each case the
