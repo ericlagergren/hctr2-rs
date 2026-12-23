@@ -28,6 +28,8 @@ original = { path = "../hctr4" }
 hctr4 = { path = "$PWD/hctr4" }
 TOML
 echo "HCTR4 baseline $base, current $(git rev-parse HEAD), RUSTFLAGS=${RUSTFLAGS:-}"
+echo "CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=${CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS:-fallback}"
 rustc -Vv
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target/compare}"
+cargo tree --manifest-path "$work/compare/Cargo.toml" --depth 2
 cargo run --release --manifest-path "$work/compare/Cargo.toml"

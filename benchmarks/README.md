@@ -9,7 +9,13 @@ with the same workspace structure and public API.
 
 On ARM64 also run `RUSTFLAGS="--cfg aes_armv8" bash benchmarks/compare.sh`
 to enable runtime AES detection for the original HCTR4. This flag only
-affects the older AES dependency. Use a quiet machine for comparisons.
+affects the older AES dependency.
+
+To also measure the dependency versions selected by a consumer on current
+stable Rust, run
+`CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=allow bash benchmarks/compare.sh`.
+The build log records which AES version Cargo selected.
+Use a quiet machine for comparisons.
 
 Each BENCH row reports AES key bits, operation, bytes, implementation,
 median nanoseconds per operation and 18 raw samples in collection order.
