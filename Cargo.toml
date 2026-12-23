@@ -1,27 +1,29 @@
-[package]
-name = "hctr2"
-version = "0.3.0"
-description = """
-An implementation of the length-preserving encryption HCTR2 algorithm.
-"""
+[workspace]
+members = ["hctr4"]
+default-members = [".", "hctr4"]
+resolver = "2"
+
+[workspace.package]
 authors = ["Eric Lagergren"]
 edition = "2021"
 rust-version = "1.88"
 license = "BSD-3-Clause"
-readme = "README.md"
-documentation = "https://docs.rs/hctr2"
 repository = "https://github.com/ericlagergren/hctr2-rs"
-keywords = ["hctr2"]
 categories = ["cryptography", "no-std", "no-std::no-alloc"]
 
-[lints.rust]
+[workspace.dependencies]
+aes = { version = "0.8", default-features = false }
+polyhash = { version = "0.4.1", default-features = false }
+zeroize = { version = "1.8.1", default-features = false }
+
+[workspace.lints.rust]
 missing_docs = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 unsafe_op_in_unsafe_fn = "warn"
 unused_lifetimes = "warn"
 unused_qualifications = "warn"
 
-[lints.clippy]
+[workspace.lints.clippy]
 alloc_instead_of_core = "warn"
 arithmetic_side_effects = "warn"
 cast_lossless = "warn"
@@ -40,6 +42,25 @@ undocumented_unsafe_blocks = "warn"
 unwrap_used = "warn"
 wildcard_imports = "warn"
 
+[package]
+name = "hctr2"
+version = "0.3.0"
+description = """
+An implementation of the length-preserving encryption HCTR2 algorithm.
+"""
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+categories.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/hctr2"
+keywords = ["hctr2"]
+
+[lints]
+workspace = true
+
 [features]
 default = [
 	"aes",
@@ -48,6 +69,8 @@ default = [
 # Enable optimized `aes` implementations.
 aes = [
 	"dep:aes",
+	"dep:cfg-if",
+	"dep:cpufeatures",
 
 	"polyval",
 ]
@@ -79,15 +102,15 @@ zeroize = [
 ]
 
 [dependencies]
-aes = { version = "0.8", default-features = false, features = ["hazmat"], optional = true }
-cfg-if = { version = "1", default-features = false }
+aes = { workspace = true, features = ["hazmat"], optional = true }
+cfg-if = { version = "1", default-features = false, optional = true }
 generic-array = { version = "1", default-features = false }
-polyhash = { version = "0.4.1", default-features = false, features = ["experimental"], optional = true }
+polyhash = { workspace = true, features = ["experimental"], optional = true }
 typenum = { version = "1" }
-zeroize = { version = "1.8.1", default-features = false, optional = true }
+zeroize = { workspace = true, optional = true }
 
 [target.'cfg(any(target_arch = "aarch64", target_arch = "x86", target_arch = "x86_64"))'.dependencies]
-cpufeatures = { version = "0.3", default-features = false }
+cpufeatures = { version = "0.3", default-features = false, optional = true }
 
 [dev-dependencies]
 hctr2 = { path = ".", features = ["std"] }
