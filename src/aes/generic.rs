@@ -110,13 +110,13 @@ impl<const K: usize, const N: usize> AesEnc<K, N> {
         let mut ctr = 1u128;
         let mut ks = Block::<U16>::default();
         for (dst, src) in dst_head.iter_mut().zip(src_head) {
-            ks = (ctr ^ nonce).to_le_bytes().into();
+            ks.copy_from_slice(&(ctr ^ nonce).to_le_bytes());
             self.encrypt_block_in_place(&mut ks);
             xor_block_into::<Self>(dst, src, &ks);
             ctr += 1;
         }
         if !dst_tail.is_empty() {
-            ks = (ctr ^ nonce).to_le_bytes().into();
+            ks.copy_from_slice(&(ctr ^ nonce).to_le_bytes());
             self.encrypt_block_in_place(&mut ks);
             xor_block_into::<Self>(dst_tail, src_tail, &ks);
         }
@@ -137,13 +137,13 @@ impl<const K: usize, const N: usize> AesEnc<K, N> {
         let mut ctr = 1u128;
         let mut ks = Block::<U16>::default();
         for block in head {
-            ks = (ctr ^ nonce).to_le_bytes().into();
+            ks.copy_from_slice(&(ctr ^ nonce).to_le_bytes());
             self.encrypt_block_in_place(&mut ks);
             xor_in_place(block, &ks);
             ctr += 1;
         }
         if !tail.is_empty() {
-            ks = (ctr ^ nonce).to_le_bytes().into();
+            ks.copy_from_slice(&(ctr ^ nonce).to_le_bytes());
             self.encrypt_block_in_place(&mut ks);
             xor_in_place(tail, &ks);
         }
