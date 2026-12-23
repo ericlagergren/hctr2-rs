@@ -1,4 +1,17 @@
-# hctr2
+# HCTR2 and HCTR4
+
+This Cargo workspace contains two length-preserving, tweakable ciphers.
+Both crates support AES-128, AES-192, and AES-256 without an allocator.
+
+| Crate | Minimum message | AES operations for decryption |
+| --- | --- | --- |
+| [`hctr2`](https://docs.rs/hctr2) (workspace root) | 16 bytes | One inverse call and forward calls for the suffix |
+| [`hctr4`](hctr4/README.md) | 32 bytes | Forward calls only |
+
+The two formats are incompatible. Neither authenticates the ciphertext.
+Run `cargo test` for both crates or select one with `cargo test -p hctr4`.
+
+## hctr2
 
 [![Docs][docs-img]][docs-link]
 
