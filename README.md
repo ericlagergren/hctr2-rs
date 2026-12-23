@@ -1,7 +1,7 @@
-# HCTR2 and HCTR4
+# HCTR2, HCTR4 and Samvadini-AEAD
 
 This Cargo workspace contains two length-preserving, tweakable ciphers.
-Both crates support AES-128, AES-192, and AES-256 without an allocator.
+Both HCTR crates support AES-128, AES-192, and AES-256 without an allocator.
 
 | Crate | Minimum message | AES operations for decryption |
 | --- | --- | --- |
@@ -9,7 +9,13 @@ Both crates support AES-128, AES-192, and AES-256 without an allocator.
 | [`hctr4`](hctr4/README.md) | 32 bytes | Forward calls only |
 
 The two formats are incompatible. Neither authenticates the ciphertext.
-Run `cargo test` for both crates or select one with `cargo test -p hctr4`.
+
+For authenticated encryption, [`samvadini-aead`](samvadini-aead/README.md)
+implements two experimental Threefish profiles. They accept messages of
+at least one block (32 or 64 bytes) and append an authentication tag.
+
+Run `cargo test` for the workspace or select one crate with
+`cargo test -p samvadini-aead`.
 
 ## hctr2
 
