@@ -57,6 +57,6 @@ and AES-256 follow [zig-hctr2](https://github.com/jedisct1/zig-hctr2/blob/cb4311
 per AES key size and buffer contracts. AES-128 and AES-256 use outputs
 from the linked Zig implementation. AES-192 uses a separate Python model.
 To exercise software AES and POLYVAL run
-`RUSTFLAGS="--cfg aes_force_soft" cargo test -p hctr3 --features soft`.
+`RUSTFLAGS='--cfg aes_backend="soft"' cargo test -p hctr3 --features soft`.
 Run `cargo bench -p hctr3 --bench hctr3` for in-place encryption and
 decryption with a 16-byte tweak and key expansion outside the timed loop.

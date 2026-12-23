@@ -21,8 +21,8 @@ std = ["polyhash/std", "zeroize?/std"]
 zeroize = ["dep:zeroize", "aes/zeroize", "polyhash/zeroize"]
 
 [dependencies]
-aes.workspace = true
-polyhash.workspace = true
+aes = { version = "0.9.2", default-features = false }
+polyhash = { workspace = true, features = ["experimental"] }
 sha2 = { version = "0.10", default-features = false }
 zeroize = { workspace = true, optional = true }
 

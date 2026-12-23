@@ -27,7 +27,7 @@
 //! derivation. See the README for the exact encoding.
 //!
 //! - `soft` selects software POLYVAL. For software AES as well, set
-//!   `RUSTFLAGS="--cfg aes_force_soft"`.
+//!   `RUSTFLAGS='--cfg aes_backend="soft"'`.
 //! - `zeroize` clears both AES schedules, the POLYVAL key and mask on drop.
 //! - `std` enables standard library support in dependencies.
 //!
