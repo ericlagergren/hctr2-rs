@@ -77,14 +77,14 @@ fn finish(hash: &mut Polyval, rest: &[u8], trailer: u128) -> u128 {
     u128::from_le_bytes(hash.current_tag().into())
 }
 
-impl<C: BlockCipherEncrypt<BlockSize = U16>> Hctr4<C> {
+impl<C: Cipher> Hctr4<C> {
     pub(crate) fn new(cipher: C) -> Self {
-        let mut key = Block::default();
-        cipher.encrypt_block(&mut key);
+        #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
+        let mut key = cipher.hash_key();
         // Section 5.1 specifies AES_K(0) directly, without key rejection.
-        let hash = Polyval::new_unchecked(key.as_ref());
+        let hash = Polyval::new_unchecked(&key);
         #[cfg(feature = "zeroize")]
-        key.as_mut_slice().zeroize();
+        key.zeroize();
         Self { cipher, hash }
     }
 
@@ -136,7 +136,7 @@ impl<C: BlockCipherEncrypt<BlockSize = U16>> Hctr4<C> {
             .split_first_chunk_mut::<16>()
             .ok_or(Error::InvalidLength)?;
         let mut y = u128::from_le_bytes(*second);
-        self.cipher.encrypt_with_backend(Core {
+        self.cipher.apply(Core {
             x,
             y: &mut y,
             second,
@@ -154,7 +154,7 @@ impl<C: BlockCipherEncrypt<BlockSize = U16>> Hctr4<C> {
 
 // Select the AES backend once per message. Its parallel block count depends
 // on the implementation (software, AES-NI, ARMv8 or VAES).
-struct Core<'a> {
+pub(crate) struct Core<'a> {
     suffix: &'a mut [u8],
     x: u128,
     y: &'a mut u128,
@@ -165,52 +165,100 @@ impl BlockSizeUser for Core<'_> {
     type BlockSize = U16;
 }
 
+pub(crate) trait Cipher {
+    fn hash_key(&self) -> [u8; 16];
+    fn apply(&self, core: Core<'_>);
+}
+
+impl<C: BlockCipherEncrypt<BlockSize = U16>> Cipher for C {
+    #[inline]
+    fn hash_key(&self) -> [u8; 16] {
+        let mut block = Block::default();
+        self.encrypt_block(&mut block);
+        block.into()
+    }
+
+    #[inline]
+    fn apply(&self, core: Core<'_>) {
+        self.encrypt_with_backend(core);
+    }
+}
+
 impl BlockCipherEncClosure for Core<'_> {
     #[inline(always)]
     fn call<B: BlockCipherEncBackend<BlockSize = U16>>(self, backend: &B) {
-        let mut block = Block::from(self.x.to_le_bytes());
-        backend.encrypt_block_inplace(&mut block);
-        *self.y ^= u128::from_le_bytes(block.0);
-        block = Block::from(self.y.to_le_bytes());
-        backend.encrypt_block_inplace(&mut block);
-        *self.second = (self.x ^ u128::from_le_bytes(block.0)).to_le_bytes();
+        self.run(
+            backend,
+            |b, x| b.encrypt_block_inplace(x),
+            |b, x| b.encrypt_par_blocks_inplace(x),
+            ParBlocks::<B>::default(),
+        );
+    }
+}
+
+// AES 0.8 takes a mutable backend and uses generic-array. AES 0.9
+// takes a shared reference and uses hybrid-array. Dispatch once per
+// message and share all of the counter and tail logic between them.
+#[cfg(target_arch = "x86_64")]
+mod aes192;
+#[cfg(target_arch = "x86_64")]
+pub(crate) use aes192::Aes192Enc;
+
+impl Core<'_> {
+    #[inline(always)]
+    fn run<B, T, P>(
+        self,
+        mut backend: B,
+        one: impl Fn(&mut B, &mut T),
+        many: impl Fn(&mut B, &mut P),
+        mut stream: P,
+    ) where
+        T: Copy + From<[u8; 16]> + Into<[u8; 16]> + AsMut<[u8]> + AsRef<[u8]>,
+        P: AsMut<[T]>,
+    {
+        let mut block = T::from(self.x.to_le_bytes());
+        one(&mut backend, &mut block);
+        *self.y ^= u128::from_le_bytes(block.into());
+        block = T::from(self.y.to_le_bytes());
+        one(&mut backend, &mut block);
+        *self.second = (self.x ^ u128::from_le_bytes(block.into())).to_le_bytes();
         let seed = self.x ^ *self.y;
 
         // Equation (8). The length limit keeps the counter below 2^57.
         let mut indices = 1u64..;
-        let (blocks, partial) = Block::slice_as_chunks_mut(self.suffix);
-        let (batches, tail) = ParBlocks::<B>::slice_as_chunks_mut(blocks);
-        if !batches.is_empty() {
-            let mut stream = ParBlocks::<B>::default();
-            for batch in batches {
-                for (block, i) in stream.iter_mut().zip(&mut indices) {
+        let (blocks, partial) = self.suffix.as_chunks_mut::<16>();
+        let mut batches = blocks.chunks_exact_mut(stream.as_mut().len());
+        if batches.len() != 0 {
+            for batch in &mut batches {
+                for (block, i) in stream.as_mut().iter_mut().zip(&mut indices) {
                     *block = (seed ^ u128::from(i)).to_le_bytes().into();
                 }
-                backend.encrypt_par_blocks_inplace(&mut stream);
-                for (dst, key) in batch.iter_mut().zip(&stream) {
-                    *dst = (u128::from_le_bytes(dst.0) ^ u128::from_le_bytes(key.0))
-                        .to_le_bytes()
-                        .into();
+                many(&mut backend, &mut stream);
+                for (dst, key) in batch.iter_mut().zip(stream.as_mut()) {
+                    *dst = (u128::from_le_bytes(*dst) ^ u128::from_le_bytes((*key).into()))
+                        .to_le_bytes();
                 }
             }
             #[cfg(feature = "zeroize")]
-            stream.as_flattened_mut().zeroize();
+            for block in stream.as_mut() {
+                block.as_mut().zeroize();
+            }
         }
 
-        for (dst, i) in tail.iter_mut().zip(&mut indices) {
-            block = Block::from((seed ^ u128::from(i)).to_le_bytes());
-            backend.encrypt_block_inplace(&mut block);
-            dst.0 = (u128::from_le_bytes(dst.0) ^ u128::from_le_bytes(block.0)).to_le_bytes();
+        for (dst, i) in batches.into_remainder().iter_mut().zip(&mut indices) {
+            block = T::from((seed ^ u128::from(i)).to_le_bytes());
+            one(&mut backend, &mut block);
+            *dst = (u128::from_le_bytes(*dst) ^ u128::from_le_bytes(block.into())).to_le_bytes();
         }
         if !partial.is_empty() {
-            block = Block::from((seed ^ u128::from(indices.start)).to_le_bytes());
-            backend.encrypt_block_inplace(&mut block);
-            for (byte, key) in partial.iter_mut().zip(&block) {
+            block = T::from((seed ^ u128::from(indices.start)).to_le_bytes());
+            one(&mut backend, &mut block);
+            for (byte, key) in partial.iter_mut().zip(block.as_ref()) {
                 *byte ^= key;
             }
         }
         #[cfg(feature = "zeroize")]
-        block.as_mut_slice().zeroize();
+        block.as_mut().zeroize();
     }
 }
 

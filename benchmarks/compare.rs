@@ -44,6 +44,11 @@ fn measure(bits: usize, op: &str, size: usize, mut cases: [&mut dyn FnMut(); 3])
 macro_rules! compare {
     ($ty2:ident, $ty4:ident, $len:literal) => {{
         let bits = $len * 8;
+        println!(
+            "KEY_BYTES,{bits},{},{}",
+            std::mem::size_of::<original::$ty4>(),
+            std::mem::size_of::<hctr4::$ty4>()
+        );
         let key = [0x42; $len];
         measure(
             bits,
@@ -64,7 +69,7 @@ macro_rules! compare {
         let mut two = hctr2::$ty2::new(&key);
         let old = original::$ty4::new(&key);
         let new = hctr4::$ty4::new(&key);
-        for size in [32, 64, 255, 512, 4096, 16384] {
+        for size in [32, 48, 64, 80, 96, 112, 127, 255, 512, 4096, 16384] {
             let mut a = vec![0x5a; size];
             let mut b = a.clone();
             let mut c = a.clone();

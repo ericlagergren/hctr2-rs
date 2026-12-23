@@ -20,6 +20,12 @@ at the application workspace root. AES 0.9.3 and 0.9.4 require Rust 1.89.
 On newer Rust versions, releases that enable VAES may use a different
 parallel batch size.
 
+On x86-64 only, AES-192 uses RustCrypto `aes` 0.8.4 for its faster key
+setup on the tested EPYC processor. This pulls in both versions of
+`aes` and `cipher` for standalone users. AES-192 uses AES-NI where
+available and does not use VAES. AES-128, AES-256 and all other
+architectures keep their existing backend selection.
+
 ## Usage
 
 Choose `Hctr4Aes128`, `Hctr4Aes192`, or `Hctr4Aes256` for a 16-, 24-, or
@@ -47,4 +53,4 @@ bits into the low end of the last byte. Unused high bits must be zero.
 Run `cargo test -p hctr4` for the paper's 257-bit example and additional
 known-answer and rejection tests. To exercise the software implementations
 of both AES and POLYVAL run
-`RUSTFLAGS='--cfg aes_backend="soft"' cargo test -p hctr4 --features soft`.
+`RUSTFLAGS='--cfg aes_force_soft --cfg aes_backend="soft"' cargo test -p hctr4 --features soft`.
