@@ -1,6 +1,6 @@
 [workspace]
-members = ["hctr4"]
-default-members = [".", "hctr4"]
+members = ["hctr4", "samvadini-aead"]
+default-members = [".", "hctr4", "samvadini-aead"]
 resolver = "2"
 
 [workspace.package]

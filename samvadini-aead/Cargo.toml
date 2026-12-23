@@ -1,0 +1,34 @@
+[package]
+name = "samvadini-aead"
+version = "0.1.0"
+description = "Samvadini authenticated encryption with Threefish, SHA-3 and MHASH"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+categories.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/samvadini-aead"
+keywords = ["samvadini", "aead", "threefish", "mhash"]
+
+[lints]
+workspace = true
+
+[features]
+std = ["zeroize?/std", "subtle/std"]
+zeroize = ["dep:zeroize", "threefish/zeroize"]
+
+[dependencies]
+keccak = { version = "0.1.6", default-features = false }
+subtle = { version = "2.6", default-features = false }
+threefish = { version = "0.6", default-features = false }
+zeroize = { workspace = true, optional = true }
+
+[dev-dependencies]
+hex = "0.4"
+criterion = { version = "0.5", default-features = false }
+
+[[bench]]
+name = "samvadini"
+harness = false
