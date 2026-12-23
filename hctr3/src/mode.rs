@@ -6,13 +6,7 @@ use aes::{
     Block,
 };
 use polyhash::{Export, Polyval};
-use sha2::{
-    digest::{
-        consts::U16 as DigestBlockSize,
-        generic_array::{sequence::Split, GenericArray},
-    },
-    Digest, Sha256,
-};
+use sha2::{Digest, Sha256};
 #[cfg(feature = "zeroize")]
 use zeroize::Zeroize;
 
@@ -153,7 +147,7 @@ where
         // The header uses the original tweak length, even though the
         // following block always contains 16 bytes of SHA-256 output.
         let header = ((tweak.len() as u128) << 4) | 2 | u128::from(!tail.len().is_multiple_of(16));
-        let (t, _): (GenericArray<u8, DigestBlockSize>, _) = Sha256::digest(tweak).split();
+        let (t, _) = Sha256::digest(tweak).split::<U16>();
         let mut hash = self.hash.clone();
         hash.update_block(&header.to_le_bytes());
         let prefix = hash.export();
