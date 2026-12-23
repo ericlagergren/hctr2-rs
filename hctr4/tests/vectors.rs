@@ -150,3 +150,40 @@ fn zeroize_on_drop() {
     check::<Hctr4Aes192>();
     check::<Hctr4Aes256>();
 }
+
+#[test]
+fn sector_boundaries() -> Result<(), Error> {
+    // Independent model as above. The first block depends on both hash passes.
+    let cipher = Hctr4Aes256::new(&sequence());
+    let tweak = sequence::<16>();
+    for (size, first, last) in [
+        (
+            128,
+            hex!("29b7b9b97c775ef4db9533beaf13ebc1"),
+            hex!("7fd8aad20ab448249f083eec06bb35a1"),
+        ),
+        (
+            512,
+            hex!("d7163cb683b3fa8a2768583bbe55f368"),
+            hex!("54b2860ae225a8a898782ad37d7a0971"),
+        ),
+        (
+            4096,
+            hex!("b1f6f66aae98327f3bdf4a3e0bc0f6ec"),
+            hex!("acec843fd09408c0c34bea4c82c4ab3b"),
+        ),
+        (
+            4097,
+            hex!("01a44b2bf86b3bce55a20d754a9742f6"),
+            hex!("98a53dd79e7dc81ed582878c106d2ae9"),
+        ),
+    ] {
+        let mut data = vec![0x5a; size];
+        cipher.seal_in_place(&mut data, &tweak)?;
+        assert_eq!(data.first_chunk(), Some(&first));
+        assert_eq!(data.last_chunk(), Some(&last));
+        cipher.open_in_place(&mut data, &tweak)?;
+        assert_eq!(data, vec![0x5a; size]);
+    }
+    Ok(())
+}

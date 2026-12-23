@@ -1,0 +1,38 @@
+name: Compare HCTR2 and HCTR4
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "benchmarks/**"
+      - ".github/workflows/compare.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record processor
+        run: lscpu
+      - name: Default backends
+        run: bash benchmarks/compare.sh
+      - name: Enable ARM AES in the original HCTR4
+        if: runner.arch == 'ARM64'
+        env:
+          RUSTFLAGS: --cfg aes_armv8
+        run: bash benchmarks/compare.sh
+      - name: Resolve latest dependencies on stable Rust
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: allow
+        run: bash benchmarks/compare.sh

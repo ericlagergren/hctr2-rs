@@ -1,8 +1,11 @@
 use aes::{
-    cipher::{consts::U16, BlockEncrypt},
+    cipher::{
+        consts::U16, BlockCipherEncBackend, BlockCipherEncClosure, BlockCipherEncrypt,
+        BlockSizeUser, ParBlocks,
+    },
     Block,
 };
-use polyhash::Polyval;
+use polyhash::{Export, Polyval};
 #[cfg(feature = "zeroize")]
 use zeroize::Zeroize;
 
@@ -51,13 +54,30 @@ fn check_packing(bytes: &[u8], len: u128) -> Result<u8, Error> {
     Ok(mask)
 }
 
-fn finish(mut hash: Polyval, rest: &[u8], trailer: u128) -> u128 {
-    hash.update_padded(rest);
-    hash.update_block(&trailer.to_le_bytes());
-    u128::from_le_bytes(hash.tag().into())
+#[inline]
+fn finish(hash: &mut Polyval, rest: &[u8], trailer: u128) -> u128 {
+    // For sectors whose length is a multiple of 128 bytes, the trailer
+    // completes an eight-block POLYVAL batch. Avoid eight serial reductions.
+    match rest.as_chunks::<16>() {
+        ([head @ .., a, b, c, d, e, f, g], []) if head.len() % 8 == 0 => {
+            if !head.is_empty() {
+                hash.update_blocks(head);
+            }
+            #[cfg_attr(not(feature = "zeroize"), allow(unused_mut))]
+            let mut batch = [*a, *b, *c, *d, *e, *f, *g, trailer.to_le_bytes()];
+            hash.update_blocks(&batch);
+            #[cfg(feature = "zeroize")]
+            batch.zeroize();
+        }
+        _ => {
+            hash.update_padded(rest);
+            hash.update_block(&trailer.to_le_bytes());
+        }
+    }
+    u128::from_le_bytes(hash.current_tag().into())
 }
 
-impl<C: BlockEncrypt<BlockSize = U16>> Hctr4<C> {
+impl<C: BlockCipherEncrypt<BlockSize = U16>> Hctr4<C> {
     pub(crate) fn new(cipher: C) -> Self {
         let mut key = Block::default();
         cipher.encrypt_block(&mut key);
@@ -95,12 +115,6 @@ impl<C: BlockEncrypt<BlockSize = U16>> Hctr4<C> {
         self.transform(data, tweak, trailer, mask)
     }
 
-    fn encrypt(&self, x: u128) -> u128 {
-        let mut block = Block::from(x.to_le_bytes());
-        self.cipher.encrypt_block(&mut block);
-        u128::from_le_bytes(block.into())
-    }
-
     fn transform(
         &self,
         data: &mut [u8],
@@ -111,51 +125,92 @@ impl<C: BlockEncrypt<BlockSize = U16>> Hctr4<C> {
         let (first, rest) = data
             .split_first_chunk_mut::<16>()
             .ok_or(Error::InvalidLength)?;
-        let mut prefix = self.hash.clone();
-        prefix.update_padded(tweak);
+        let mut hash = self.hash.clone();
+        hash.update_padded(tweak);
+        let prefix = hash.export();
 
         // Table 1. For encryption (x, y) = (A, B). For decryption the
         // same two forward calls run with (x, y) = (B, A).
-        let x = u128::from_le_bytes(*first) ^ finish(prefix.clone(), rest, trailer);
+        let x = u128::from_le_bytes(*first) ^ finish(&mut hash, rest, trailer);
         let (second, suffix) = rest
             .split_first_chunk_mut::<16>()
             .ok_or(Error::InvalidLength)?;
-        let y = u128::from_le_bytes(*second) ^ self.encrypt(x);
-        *second = (x ^ self.encrypt(y)).to_le_bytes();
-        self.xctr(suffix, x ^ y);
+        let mut y = u128::from_le_bytes(*second);
+        self.cipher.encrypt_with_backend(Core {
+            x,
+            y: &mut y,
+            second,
+            suffix,
+        });
         // Truncate the last keystream byte BEFORE hashing the output.
         if let Some(last) = suffix.last_mut() {
             *last &= mask;
         }
-        *first = (y ^ finish(prefix, rest, trailer ^ GAMMA)).to_le_bytes();
+        hash.reset(&prefix);
+        *first = (y ^ finish(&mut hash, rest, trailer ^ GAMMA)).to_le_bytes();
         Ok(())
     }
+}
 
-    // Equation (8). Give AES up to eight independent counters at once,
-    // including only the blocks needed for the final partial batch.
-    #[allow(
-        clippy::indexing_slicing,
-        reason = "Each chunk contains at most eight blocks."
-    )]
-    fn xctr(&self, suffix: &mut [u8], seed: u128) {
-        let mut counters = 1u128..;
-        let mut stream = [Block::default(); 8];
-        for chunk in suffix.chunks_mut(8 * 16) {
-            let blocks = &mut stream[..chunk.len().div_ceil(16)];
-            for (block, index) in blocks.iter_mut().zip(&mut counters) {
-                *block = (seed ^ index).to_le_bytes().into();
-            }
-            self.cipher.encrypt_blocks(blocks);
-            for (part, block) in chunk.chunks_mut(16).zip(blocks.iter()) {
-                for (byte, key) in part.iter_mut().zip(block) {
-                    *byte ^= key;
+// Select the AES backend once per message. Its parallel block count depends
+// on the implementation (software, AES-NI, ARMv8 or VAES).
+struct Core<'a> {
+    suffix: &'a mut [u8],
+    x: u128,
+    y: &'a mut u128,
+    second: &'a mut [u8; 16],
+}
+
+impl BlockSizeUser for Core<'_> {
+    type BlockSize = U16;
+}
+
+impl BlockCipherEncClosure for Core<'_> {
+    #[inline(always)]
+    fn call<B: BlockCipherEncBackend<BlockSize = U16>>(self, backend: &B) {
+        let mut block = Block::from(self.x.to_le_bytes());
+        backend.encrypt_block_inplace(&mut block);
+        *self.y ^= u128::from_le_bytes(block.0);
+        block = Block::from(self.y.to_le_bytes());
+        backend.encrypt_block_inplace(&mut block);
+        *self.second = (self.x ^ u128::from_le_bytes(block.0)).to_le_bytes();
+        let seed = self.x ^ *self.y;
+
+        // Equation (8). The length limit keeps the counter below 2^57.
+        let mut indices = 1u64..;
+        let (blocks, partial) = Block::slice_as_chunks_mut(self.suffix);
+        let (batches, tail) = ParBlocks::<B>::slice_as_chunks_mut(blocks);
+        if !batches.is_empty() {
+            let mut stream = ParBlocks::<B>::default();
+            for batch in batches {
+                for (block, i) in stream.iter_mut().zip(&mut indices) {
+                    *block = (seed ^ u128::from(i)).to_le_bytes().into();
                 }
+                backend.encrypt_par_blocks_inplace(&mut stream);
+                for (dst, key) in batch.iter_mut().zip(&stream) {
+                    *dst = (u128::from_le_bytes(dst.0) ^ u128::from_le_bytes(key.0))
+                        .to_le_bytes()
+                        .into();
+                }
+            }
+            #[cfg(feature = "zeroize")]
+            stream.as_flattened_mut().zeroize();
+        }
+
+        for (dst, i) in tail.iter_mut().zip(&mut indices) {
+            block = Block::from((seed ^ u128::from(i)).to_le_bytes());
+            backend.encrypt_block_inplace(&mut block);
+            dst.0 = (u128::from_le_bytes(dst.0) ^ u128::from_le_bytes(block.0)).to_le_bytes();
+        }
+        if !partial.is_empty() {
+            block = Block::from((seed ^ u128::from(indices.start)).to_le_bytes());
+            backend.encrypt_block_inplace(&mut block);
+            for (byte, key) in partial.iter_mut().zip(&block) {
+                *byte ^= key;
             }
         }
         #[cfg(feature = "zeroize")]
-        for block in &mut stream {
-            block.as_mut_slice().zeroize();
-        }
+        block.as_mut_slice().zeroize();
     }
 }
 

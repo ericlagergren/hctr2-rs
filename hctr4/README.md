@@ -9,6 +9,17 @@ The crate supports Rust 1.88+, uses `no_std`, and requires no allocator.
 modified ciphertext can yield incorrect plaintext without an error.
 Use a dedicated key. This implementation has not been independently reviewed.
 
+## Building
+
+The AES backend detects hardware acceleration at runtime on x86 and
+on ARM64 Linux and macOS. No target-specific compiler flags are required.
+
+The workspace uses Cargo resolver 3. For Rust 1.88 consumers using an
+older resolver, select `aes` 0.9.2 in the lockfile or enable resolver 3
+at the application workspace root. AES 0.9.3 and 0.9.4 require Rust 1.89.
+On newer Rust versions, releases that enable VAES may use a different
+parallel batch size.
+
 ## Usage
 
 Choose `Hctr4Aes128`, `Hctr4Aes192`, or `Hctr4Aes256` for a 16-, 24-, or
@@ -36,4 +47,4 @@ bits into the low end of the last byte. Unused high bits must be zero.
 Run `cargo test -p hctr4` for the paper's 257-bit example and additional
 known-answer and rejection tests. To exercise the software implementations
 of both AES and POLYVAL run
-`RUSTFLAGS="--cfg aes_force_soft" cargo test -p hctr4 --features soft`.
+`RUSTFLAGS='--cfg aes_backend="soft"' cargo test -p hctr4 --features soft`.
